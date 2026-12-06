@@ -58,9 +58,9 @@ Artifacts:
 
 import json
 import re
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, cast
+from typing import Protocol, TypedDict, cast
 
 import pytest
 import structlog
@@ -115,7 +115,7 @@ set_pytest_option(
 class StructuredConsoleLog(TypedDict):
     type: str
     text: str
-    args: list[object]
+    args: Sequence[object]
     location: object
     # logs matching ignore patterns are flagged rather than dropped, so callers can still inspect them
     ignored: bool
@@ -127,6 +127,11 @@ class FailureInfo(TypedDict):
     error_file: str | None
     error_line: int | None
     longrepr_text: str | None
+
+
+class _RerunOutcome(Protocol):
+    # pytest's TestReport.outcome literal omits the pytest-rerunfailures "rerun" value
+    outcome: str
 
 
 class PlaywrightConfig(Protocol):
@@ -216,12 +221,15 @@ def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredi
 
 def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
     # collect and compile unique ignore patterns (strings or structured dicts) from ini configuration
-    ini_patterns = (
+    # get_pytest_option is typed as Any unless a concrete type_hint is passed.
+    # The registered hint is bare `list` so TOML dict entries stay intact.
+    raw_patterns = (
         get_pytest_option(
             PLUGIN_NAMESPACE, cast(pytest.Config, config), "playwright_console_ignore"
         )
         or []
     )
+    ini_patterns = cast(list[str | dict[str, str]], raw_patterns)
 
     seen: set[str | tuple[str, str | None]] = set()
     result: list[IgnorePredicate] = []
@@ -484,7 +492,7 @@ def pytest_runtest_protocol(
 
         for report in reports:
             # "rerun" is a runtime-only outcome from pytest-rerunfailures; pytest's Literal type has no entry for it
-            cast(Any, report).outcome = "rerun"
+            cast(_RerunOutcome, report).outcome = "rerun"
             item.ihook.pytest_runtest_logreport(report=report)
 
     return True
