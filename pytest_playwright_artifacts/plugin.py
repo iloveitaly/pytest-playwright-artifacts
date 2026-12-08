@@ -227,11 +227,18 @@ def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
     result: list[IgnorePredicate] = []
 
     for entry in ini_patterns:
-        key: str | tuple[str, str | None] = (
-            entry
-            if isinstance(entry, str)
-            else (entry.get("file") or entry.get("domain", ""), entry.get("message"))
-        )
+        if isinstance(entry, str):
+            key: str | tuple[str, str | None] = entry
+        elif isinstance(entry, dict):
+            file_or_domain = entry.get("file") or entry.get("domain", "")
+            message = entry.get("message")
+            assert isinstance(file_or_domain, str)
+            assert message is None or isinstance(message, str)
+            key = (file_or_domain, message)
+        else:
+            raise TypeError(
+                f"Invalid playwright_console_ignore entry: expected str or dict, got {type(entry).__name__}"
+            )
         if key in seen:
             continue
         seen.add(key)
@@ -294,7 +301,8 @@ def playwright_console_logging(
         yield
         return
 
-    page: Page = request.getfixturevalue("page")
+    page = request.getfixturevalue("page")
+    assert isinstance(page, Page)
     logs: list[StructuredConsoleLog] = []
     pytestconfig._playwright_console_logs[request.node.nodeid] = logs
 

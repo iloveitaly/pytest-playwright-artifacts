@@ -9,6 +9,7 @@ from pytest_playwright_artifacts.assertions import (
     clear_console_errors,
 )
 from pytest_playwright_artifacts.plugin import (
+    FailureInfo,
     StructuredConsoleLog,
     _compile_entry,
     _compile_ignore_patterns,
@@ -40,12 +41,13 @@ def test_format_console_msg():
     """Verify console message formatting."""
     import json
 
-    msg = {
+    msg: StructuredConsoleLog = {
         "type": "log",
         "text": "test message",
         "args": ["arg1", "arg2"],
         "location": {"url": "http://example.com", "lineNumber": 10},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     formatted = format_console_msg(msg)
@@ -93,12 +95,13 @@ def test_compile_ignore_patterns():
 
 def test_should_ignore_console_log_with_patterns():
     """Verify console logs are filtered based on patterns."""
-    log = {
+    log: StructuredConsoleLog = {
         "type": "log",
         "text": "ignored pattern message",
         "args": [],
         "location": {},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicates = [_compile_entry("ignored.*pattern")]
@@ -107,12 +110,13 @@ def test_should_ignore_console_log_with_patterns():
 
 def test_should_ignore_console_log_without_match():
     """Verify console logs are not filtered when no patterns match."""
-    log = {
+    log: StructuredConsoleLog = {
         "type": "log",
         "text": "visible message",
         "args": [],
         "location": {},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicates = [_compile_entry("ignored.*pattern")]
@@ -121,12 +125,13 @@ def test_should_ignore_console_log_without_match():
 
 def test_should_ignore_console_log_no_patterns():
     """Verify console logs are not filtered when no patterns configured."""
-    log = {
+    log: StructuredConsoleLog = {
         "type": "log",
         "text": "any message",
         "args": [],
         "location": {},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     assert _should_ignore_console_log(log, []) is False
@@ -330,7 +335,7 @@ def test_write_failure_summary(tmp_path):
     mock_rep = Mock()
     mock_rep.when = "call"
 
-    failure_info = {
+    failure_info: FailureInfo = {
         "error_message": "AssertionError: test failed",
         "error_file": "test_module.py",
         "error_line": 42,
@@ -358,7 +363,7 @@ def test_write_failure_summary_missing_fields(tmp_path):
     mock_rep = Mock()
     mock_rep.when = "setup"
 
-    failure_info = {
+    failure_info: FailureInfo = {
         "error_message": None,
         "error_file": None,
         "error_line": None,
@@ -881,26 +886,29 @@ def test_compile_ignore_patterns_with_dict_entries():
     assert len(predicates) == 3
     assert all(callable(p) for p in predicates)
 
-    analytics_log = {
+    analytics_log: StructuredConsoleLog = {
         "type": "log",
         "text": "any message",
         "args": [],
         "location": {"url": "https://cdn.example.com/analytics.js"},
         "ignored": False,
+        "assertion_cleared": False,
     }
-    tracking_deprecated_log = {
+    tracking_deprecated_log: StructuredConsoleLog = {
         "type": "log",
         "text": "deprecated API",
         "args": [],
         "location": {"url": "https://cdn.example.com/tracking.js"},
         "ignored": False,
+        "assertion_cleared": False,
     }
-    tracking_other_log = {
+    tracking_other_log: StructuredConsoleLog = {
         "type": "log",
         "text": "some other message",
         "args": [],
         "location": {"url": "https://cdn.example.com/tracking.js"},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     # plain regex predicate matches text
@@ -911,6 +919,7 @@ def test_compile_ignore_patterns_with_dict_entries():
             "args": [],
             "location": {},
             "ignored": False,
+            "assertion_cleared": False,
         }
     )
     # file-only predicate ignores all messages from analytics.js
@@ -922,12 +931,13 @@ def test_compile_ignore_patterns_with_dict_entries():
 
 def test_should_ignore_console_log_structured_file_only():
     """Verify file-only dict entry ignores all messages from matching URL."""
-    log_entry = {
+    log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "any message",
         "args": [],
         "location": {"url": "https://example.com/analytics.js", "lineNumber": 1},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicate = _compile_entry({"file": r"analytics\.js"})
@@ -936,12 +946,13 @@ def test_should_ignore_console_log_structured_file_only():
 
 def test_should_ignore_console_log_structured_file_and_message_match():
     """Verify file+message dict entry ignores when both match."""
-    log_entry = {
+    log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "deprecated API called",
         "args": [],
         "location": {"url": "https://example.com/tracking.js", "lineNumber": 5},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicate = _compile_entry({"file": r"tracking\.js", "message": r"deprecated.*"})
@@ -950,12 +961,13 @@ def test_should_ignore_console_log_structured_file_and_message_match():
 
 def test_should_ignore_console_log_structured_file_and_message_no_match():
     """Verify file+message dict entry does not ignore when message doesn't match."""
-    log_entry = {
+    log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "some other message",
         "args": [],
         "location": {"url": "https://example.com/tracking.js", "lineNumber": 5},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicate = _compile_entry({"file": r"tracking\.js", "message": r"deprecated.*"})
@@ -964,12 +976,13 @@ def test_should_ignore_console_log_structured_file_and_message_no_match():
 
 def test_should_ignore_console_log_structured_file_no_match():
     """Verify dict entry does not ignore when URL doesn't match."""
-    log_entry = {
+    log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "deprecated API called",
         "args": [],
         "location": {"url": "https://example.com/app.js", "lineNumber": 5},
         "ignored": False,
+        "assertion_cleared": False,
     }
 
     predicate = _compile_entry({"file": r"tracking\.js", "message": r"deprecated.*"})
@@ -1054,6 +1067,7 @@ def _make_log(text: str, ignored: bool = False) -> StructuredConsoleLog:
         "args": [],
         "location": {},
         "ignored": ignored,
+        "assertion_cleared": False,
     }
 
 
