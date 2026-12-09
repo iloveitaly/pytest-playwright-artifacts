@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/iloveitaly/pytest-playwright-artifacts/compare/v0.5.0...v0.6.0) (2026-12-08)
+
+
+### Features
+
+* add PEP 561 py.typed marker and adopt ty type checker ([0e9336e](https://github.com/iloveitaly/pytest-playwright-artifacts/commit/0e9336e8b23b99784e5079452c8646bd81c41a71))
+
 ## [0.5.0](https://github.com/iloveitaly/pytest-playwright-artifacts/compare/v0.4.0...v0.5.0) (2026-11-05)
 
 
