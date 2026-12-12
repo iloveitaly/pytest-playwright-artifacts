@@ -25,7 +25,8 @@ def assert_no_console_errors(
     skip_defaults: bool = False,
     error_levels: list[str] | None = None,
 ) -> None:
-    # assertion helper to ensure no specified console log types occurred
+    "fail when captured console logs include the given levels"
+
     error_levels = [level.lower() for level in (error_levels or ["error"])]
     config = cast(PlaywrightConfig, request.config)
     logs = config._playwright_console_logs.get(request.node.nodeid, [])

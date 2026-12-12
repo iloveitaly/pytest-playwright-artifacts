@@ -58,10 +58,11 @@ Artifacts:
 
 import json
 import re
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, cast
+from typing import Protocol, TypedDict, cast
 
+import funcy_pipe as fp
 import pytest
 import structlog
 from _pytest.runner import runtestprotocol
@@ -83,7 +84,6 @@ PLUGIN_NAMESPACE: str = __package__ or "pytest_playwright_artifacts"
 IgnorePredicate = Callable[["StructuredConsoleLog"], bool]
 
 
-# Define configuration options
 set_pytest_option(
     PLUGIN_NAMESPACE,
     "playwright_artifacts_output",
@@ -115,7 +115,7 @@ set_pytest_option(
 class StructuredConsoleLog(TypedDict):
     type: str
     text: str
-    args: list[object]
+    args: Sequence[object]
     location: object
     # logs matching ignore patterns are flagged rather than dropped, so callers can still inspect them
     ignored: bool
@@ -127,6 +127,11 @@ class FailureInfo(TypedDict):
     error_file: str | None
     error_line: int | None
     longrepr_text: str | None
+
+
+class _RerunOutcome(Protocol):
+    # pytest's TestReport.outcome literal omits the pytest-rerunfailures "rerun" value
+    outcome: str
 
 
 class PlaywrightConfig(Protocol):
@@ -163,25 +168,27 @@ def _make_structured_predicate(
 
 
 def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredicate:
+    "compile one ignore entry into a predicate"
+
     if isinstance(entry, dict):
         message_pat = re.compile(entry["message"]) if entry.get("message") else None
 
         if "domain" in entry:
             domain = entry["domain"]
-            # Validation: no protocol, no path, no wildcards, basic domain structure
+            # validation: no protocol, no path, no wildcards, basic domain structure
             domain_validator = re.compile(
                 r"""
-                ^                                   # Start of string
-                (?:                                 # One or more domain labels followed by a dot
-                    [a-z0-9]                        # Label starts with alphanumeric
-                    (?:[a-z0-9-]{0,61}[a-z0-9])?    # Optional alphanumeric/hyphen (up to 63 chars total)
-                    \.                              # Dot separator
+                ^                                   # start of string
+                (?:                                 # one or more domain labels followed by a dot
+                    [a-z0-9]                        # label starts with alphanumeric
+                    (?:[a-z0-9-]{0,61}[a-z0-9])?    # optional alphanumeric/hyphen (up to 63 chars total)
+                    \.                              # dot separator
                 )+
-                [a-z0-9]                            # TLD/Final label starts with alphanumeric
-                (?:[a-z0-9-]{0,61}[a-z0-9])?        # Optional alphanumeric/hyphen
-                $                                   # End of string
-                |                                   # OR
-                ^localhost$                         # Exact match for localhost
+                [a-z0-9]                            # tld/final label starts with alphanumeric
+                (?:[a-z0-9-]{0,61}[a-z0-9])?        # optional alphanumeric/hyphen
+                $                                   # end of string
+                |                                   # or
+                ^localhost$                         # exact match for localhost
                 """,
                 re.VERBOSE | re.IGNORECASE,
             )
@@ -195,13 +202,13 @@ def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredi
                     f"Invalid domain name: {domain}. The 'domain' key expects a valid domain name (e.g., 'example.com'), not a URL or regex."
                 )
 
-            # Match http(s)://, optional subdomains, the domain itself, and then end of hostname or start of path/query/fragment
+            # match http(s)://, optional subdomains, the domain itself, and then end of hostname or start of path/query/fragment
             file_pat = re.compile(
                 rf"""
-                ^https?://                          # Match protocol
-                (?:[^/?#]+\.)?                      # Optional subdomains (anything but path/query delimiters)
-                {re.escape(domain)}                 # The target domain
-                (?:[/?#]|$)                         # End of hostname (start of path/query/fragment or end of string)
+                ^https?://                          # match protocol
+                (?:[^/?#]+\.)?                      # optional subdomains (anything but path/query delimiters)
+                {re.escape(domain)}                 # the target domain
+                (?:[/?#]|$)                         # end of hostname (start of path/query/fragment or end of string)
                 """,
                 re.VERBOSE,
             )
@@ -214,8 +221,21 @@ def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredi
     return _make_regex_predicate(pattern)
 
 
+def _ignore_pattern_key(entry: dict[object, object]) -> tuple[str, str | None]:
+    "file wins over domain"
+
+    # funcy-pipe stubs type the pipe result as Unknown
+    file_or_domain = ["file", "domain"] | fp.map(entry.get) | fp.compact | fp.first
+    message = entry.get("message")
+    assert file_or_domain is None or isinstance(file_or_domain, str)
+    assert message is None or isinstance(message, str)
+
+    return (file_or_domain or "", message)
+
+
 def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
-    # collect and compile unique ignore patterns (strings or structured dicts) from ini configuration
+    "collect unique string and dict ignore patterns from ini configuration"
+
     ini_patterns = (
         get_pytest_option(
             PLUGIN_NAMESPACE, cast(pytest.Config, config), "playwright_console_ignore"
@@ -230,11 +250,7 @@ def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
         if isinstance(entry, str):
             key: str | tuple[str, str | None] = entry
         elif isinstance(entry, dict):
-            file_or_domain = entry.get("file") or entry.get("domain", "")
-            message = entry.get("message")
-            assert isinstance(file_or_domain, str)
-            assert message is None or isinstance(message, str)
-            key = (file_or_domain, message)
+            key = _ignore_pattern_key(entry)
         else:
             raise TypeError(
                 f"Invalid playwright_console_ignore entry: expected str or dict, got {type(entry).__name__}"
@@ -257,7 +273,6 @@ def pytest_configure(config: PlaywrightConfig) -> None:
 
 
 def format_console_msg(msg: StructuredConsoleLog) -> str:
-    # helper to format a console message dict into a JSON string
     log_dict = {
         "type": msg["type"],
         "text": msg["text"],
@@ -275,7 +290,6 @@ def _safe_json_value(arg: JSHandle) -> object:
 
 
 def extract_structured_log(msg: ConsoleMessage) -> StructuredConsoleLog:
-    # helper to extract console message into a structured dict
     return {
         "type": msg.type,
         "text": msg.text,
@@ -296,7 +310,8 @@ def _should_ignore_console_log(
 def playwright_console_logging(
     request: pytest.FixtureRequest, pytestconfig: PlaywrightConfig
 ) -> Generator[None, None, None]:
-    # fixture to capture and log playwright console messages
+    "capture and log playwright console messages"
+
     if "page" not in request.fixturenames:
         yield
         return
@@ -332,14 +347,14 @@ def playwright_console_logging(
 
 
 def strip_ansi(text: str) -> str:
-    # helper to remove ansi escape sequences from text
     return ANSI_ESCAPE_RE.sub("", text)
 
 
 def extract_failure_info(
     rep: pytest.TestReport, call: pytest.CallInfo[object], item: pytest.Item
 ) -> FailureInfo:
-    # helper to extract failure details from pytest report
+    "extract failure details from a pytest report"
+
     error_message = None
     error_file = None
     error_line = None
@@ -375,7 +390,8 @@ def write_failure_summary(
     rep: pytest.TestReport,
     failure_info: FailureInfo,
 ) -> Path:
-    # helper to write concise failure text summary
+    "write a concise failure text summary"
+
     from string import Template
 
     template_str = """test: $test_nodeid
@@ -412,12 +428,12 @@ $longrepr_text"""
 def write_console_logs(
     per_test_dir: Path, config: PlaywrightConfig, nodeid: str, single_test: bool = False
 ) -> Path | None:
-    # helper to write captured console logs to a file
+    "write captured console logs to a file"
+
     if nodeid not in config._playwright_console_logs:
         return None
 
     logs = config._playwright_console_logs[nodeid]
-    # Filter out ignored logs before writing to file
     active_logs = [log for log in logs if not log["ignored"]]
 
     logs_content = "\n".join(format_console_msg(log) for log in active_logs)
@@ -451,6 +467,8 @@ def _resolve_timeout_retries(item: pytest.Item) -> int:
 def pytest_runtest_protocol(
     item: pytest.Item, nextitem: pytest.Item | None
 ) -> bool | None:
+    "retry playwright timeout failures and report earlier attempts as rerun"
+
     if "page" not in cast(list[str], getattr(item, "fixturenames", [])):
         return None
 
@@ -484,7 +502,7 @@ def pytest_runtest_protocol(
 
         for report in reports:
             # "rerun" is a runtime-only outcome from pytest-rerunfailures; pytest's Literal type has no entry for it
-            cast(Any, report).outcome = "rerun"
+            cast(_RerunOutcome, report).outcome = "rerun"
             item.ihook.pytest_runtest_logreport(report=report)
 
     return True
@@ -493,7 +511,8 @@ def pytest_runtest_protocol(
 def pytest_report_teststatus(
     report: pytest.TestReport, config: pytest.Config
 ) -> tuple[str, str, str] | None:
-    del config  # required by pytest hook signature but unused
+    # pytest hook signature requires config
+    del config
     if report.outcome == "rerun":
         return "rerun", "R", "RERUN"
     return None
@@ -503,7 +522,8 @@ def pytest_report_teststatus(
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[object]
 ) -> Generator[None, object, None]:
-    # hook to persist page html, screenshot, failure summary, and console logs on test failure
+    "persist page html, screenshot, failure summary, and console logs on test failure"
+
     outcome = yield
 
     class _HookOutcome(Protocol):
@@ -558,7 +578,11 @@ def pytest_runtest_makereport(
 def pytest_terminal_summary(
     terminalreporter: TerminalReporter, exitstatus: object, config: PlaywrightConfig
 ) -> None:
-    del exitstatus  # required by pytest hook signature but unused
+    "print console logs kept for a single-test run"
+
+    # pytest hook signature requires exitstatus
+    del exitstatus
+
     # only populated for single-test runs; entries are cleaned up per-test otherwise
     if not config._playwright_console_logs:
         return
