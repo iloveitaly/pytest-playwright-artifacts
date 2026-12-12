@@ -62,6 +62,7 @@ from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Protocol, TypedDict, cast
 
+import funcy_pipe as fp
 import pytest
 import structlog
 from _pytest.runner import runtestprotocol
@@ -219,17 +220,24 @@ def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredi
     return _make_regex_predicate(pattern)
 
 
+def _ignore_pattern_key(entry: dict[object, object]) -> tuple[str, str | None]:
+    # file wins over domain. funcy-pipe stubs type the pipe result as Unknown.
+    file_or_domain = ["file", "domain"] | fp.map(entry.get) | fp.compact | fp.first
+    message = entry.get("message")
+    assert file_or_domain is None or isinstance(file_or_domain, str)
+    assert message is None or isinstance(message, str)
+
+    return (file_or_domain or "", message)
+
+
 def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
     # collect and compile unique ignore patterns (strings or structured dicts) from ini configuration
-    # get_pytest_option is typed as Any unless a concrete type_hint is passed.
-    # The registered hint is bare `list` so TOML dict entries stay intact.
-    raw_patterns = (
+    ini_patterns = (
         get_pytest_option(
             PLUGIN_NAMESPACE, cast(pytest.Config, config), "playwright_console_ignore"
         )
         or []
     )
-    ini_patterns = cast(list[str | dict[str, str]], raw_patterns)
 
     seen: set[str | tuple[str, str | None]] = set()
     result: list[IgnorePredicate] = []
@@ -238,11 +246,7 @@ def _compile_ignore_patterns(config: PlaywrightConfig) -> list[IgnorePredicate]:
         if isinstance(entry, str):
             key: str | tuple[str, str | None] = entry
         elif isinstance(entry, dict):
-            file_or_domain = entry.get("file") or entry.get("domain", "")
-            message = entry.get("message")
-            assert isinstance(file_or_domain, str)
-            assert message is None or isinstance(message, str)
-            key = (file_or_domain, message)
+            key = _ignore_pattern_key(entry)
         else:
             raise TypeError(
                 f"Invalid playwright_console_ignore entry: expected str or dict, got {type(entry).__name__}"
