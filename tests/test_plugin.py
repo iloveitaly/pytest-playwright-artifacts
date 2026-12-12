@@ -1,4 +1,4 @@
-"""Tests for the pytest-playwright-artifacts plugin."""
+"tests for the pytest-playwright-artifacts plugin"
 
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -30,7 +30,8 @@ from pytest_playwright_artifacts.plugin import (
 
 
 def test_strip_ansi() -> None:
-    """Verify ANSI escape sequences are removed."""
+    "verify ANSI escape sequences are removed"
+
     text_with_ansi = "\x1b[31mRed Text\x1b[0m"
     assert strip_ansi(text_with_ansi) == "Red Text"
 
@@ -39,7 +40,8 @@ def test_strip_ansi() -> None:
 
 
 def test_format_console_msg() -> None:
-    """Verify console message formatting."""
+    "verify console message formatting"
+
     import json
 
     msg: StructuredConsoleLog = {
@@ -61,7 +63,8 @@ def test_format_console_msg() -> None:
 
 
 def test_extract_structured_log() -> None:
-    """Verify console message extraction."""
+    "verify console message extraction"
+
     mock_msg = Mock()
     mock_msg.type = "error"
     mock_msg.text = "error message"
@@ -82,9 +85,10 @@ def test_extract_structured_log() -> None:
 
 
 def test_compile_ignore_patterns() -> None:
-    """Verify ignore patterns are compiled from config into callable predicates."""
+    "verify ignore patterns are compiled from config into callable predicates"
+
     mock_config = Mock()
-    # Explicitly set CLI option to None so it falls back to INI
+    # explicitly set CLI option to None so it falls back to INI
     mock_config.option.playwright_console_ignore = None
     mock_config.getini.return_value = ["pattern1.*", "pattern2.*", "pattern1.*"]
 
@@ -95,7 +99,8 @@ def test_compile_ignore_patterns() -> None:
 
 
 def test_should_ignore_console_log_with_patterns() -> None:
-    """Verify console logs are filtered based on patterns."""
+    "verify console logs are filtered based on patterns"
+
     log: StructuredConsoleLog = {
         "type": "log",
         "text": "ignored pattern message",
@@ -110,7 +115,8 @@ def test_should_ignore_console_log_with_patterns() -> None:
 
 
 def test_should_ignore_console_log_without_match() -> None:
-    """Verify console logs are not filtered when no patterns match."""
+    "verify console logs are not filtered when no patterns match"
+
     log: StructuredConsoleLog = {
         "type": "log",
         "text": "visible message",
@@ -125,7 +131,8 @@ def test_should_ignore_console_log_without_match() -> None:
 
 
 def test_should_ignore_console_log_no_patterns() -> None:
-    """Verify console logs are not filtered when no patterns configured."""
+    "verify console logs are not filtered when no patterns configured"
+
     log: StructuredConsoleLog = {
         "type": "log",
         "text": "any message",
@@ -139,7 +146,8 @@ def test_should_ignore_console_log_no_patterns() -> None:
 
 
 def test_assert_no_console_errors_raises() -> None:
-    """Verify assert_no_console_errors raises when errors present."""
+    "verify assert_no_console_errors raises when errors present"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -162,7 +170,8 @@ def test_assert_no_console_errors_raises() -> None:
 
 
 def test_assert_no_console_errors_passes() -> None:
-    """Verify assert_no_console_errors passes when no errors."""
+    "verify assert_no_console_errors passes when no errors"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -184,7 +193,8 @@ def test_assert_no_console_errors_passes() -> None:
 
 
 def test_assert_no_console_errors_no_logs() -> None:
-    """Verify assert_no_console_errors passes when no logs at all."""
+    "verify assert_no_console_errors passes when no logs at all"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -445,7 +455,8 @@ def test_pytest_configure() -> None:
 
 
 def test_plugin_loads() -> None:
-    """Verify the plugin loads without errors."""
+    "verify the plugin loads without errors"
+
     from pytest_playwright_artifacts import plugin
 
     assert hasattr(plugin, "pytest_configure")
@@ -702,11 +713,12 @@ def test_pytest_report_teststatus_other_outcome() -> None:
 
 
 def test_assertion_ignore_errors_extend() -> None:
-    """Verify ignore extends default list (which is implicitly empty for this test)."""
+    "verify ignore extends default list (which is implicitly empty for this test)"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
-    # Simulate captured logs where some are NOT ignored globally (so they appear here)
+    # simulate captured logs where some are not ignored globally (so they appear here)
     mock_config = Mock()
     mock_config._playwright_console_logs = {
         "test_nodeid": [
@@ -728,29 +740,30 @@ def test_assertion_ignore_errors_extend() -> None:
     }
     mock_request.config = mock_config
 
-    # Default: Fails on both
+    # default: fails on both
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(mock_request)
     assert "Regular Error" in str(excinfo.value)
     assert "Ignored Error" in str(excinfo.value)
 
-    # Ignore one: Fails on other
+    # ignore one: fails on the other
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(mock_request, ignore=["Ignored Error"])
     assert "Regular Error" in str(excinfo.value)
     assert "Ignored Error" not in str(excinfo.value)
 
-    # Ignore both: Passes
+    # ignore both: passes
     assert_no_console_errors(mock_request, ignore=["Regular Error", "Ignored Error"])
 
 
 def test_assertion_skip_defaults() -> None:
-    """Verify skip_defaults=True ignores global defaults (includes globally ignored errors)."""
+    "verify skip_defaults=True ignores global defaults (includes globally ignored errors)"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
     mock_config = Mock()
-    # Simulate captured logs where one WAS globally ignored
+    # simulate captured logs where one was globally ignored
     mock_config._playwright_console_logs = {
         "test_nodeid": [
             {
@@ -758,7 +771,8 @@ def test_assertion_skip_defaults() -> None:
                 "text": "Globally Ignored Error",
                 "args": [],
                 "location": {},
-                "ignored": True,  # Was ignored by global config
+                # was ignored by global config
+                "ignored": True,
             },
             {
                 "type": "error",
@@ -771,19 +785,19 @@ def test_assertion_skip_defaults() -> None:
     }
     mock_request.config = mock_config
 
-    # Default (skip_defaults=False): Globally ignored error is filtered out. Fails on Regular Error.
+    # default (skip_defaults=False): globally ignored error is filtered out and the assertion fails on the regular error
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(mock_request)
     assert "Globally Ignored Error" not in str(excinfo.value)
     assert "Regular Error" in str(excinfo.value)
 
-    # skip_defaults=True: Global ignores are ignored (included). Fails on BOTH.
+    # skip_defaults=True: global ignores are included and the assertion fails on both
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(mock_request, skip_defaults=True)
     assert "Globally Ignored Error" in str(excinfo.value)
     assert "Regular Error" in str(excinfo.value)
 
-    # skip_defaults=True with ignore list: Ignores specific error, includes globally ignored one unless ignored locally
+    # skip_defaults=True with an ignore list still includes a globally ignored error unless that error is ignored locally
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(
             mock_request, ignore=["Regular Error"], skip_defaults=True
@@ -810,16 +824,17 @@ def test_assertion_ignore_regex() -> None:
     }
     mock_request.config = mock_config
 
-    # Fails without regex
+    # fails without a regex ignore
     with pytest.raises(AssertionError):
         assert_no_console_errors(mock_request)
 
-    # Passes with regex
+    # passes with a regex ignore
     assert_no_console_errors(mock_request, ignore=[r"Error \d+"])
 
 
 def test_assert_no_console_errors_custom_levels() -> None:
-    """Verify assert_no_console_errors respects custom error_levels."""
+    "verify assert_no_console_errors respects custom error_levels"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -837,16 +852,17 @@ def test_assert_no_console_errors_custom_levels() -> None:
     }
     mock_request.config = mock_config
 
-    # Passes by default (only looks for 'error')
+    # passes by default because only error level is checked
     assert_no_console_errors(mock_request)
 
-    # Fails when 'warning' is added to error_levels
+    # fails when warning is added to error_levels
     with pytest.raises(AssertionError, match="Console errors found"):
         assert_no_console_errors(mock_request, error_levels=["warning"])
 
 
 def test_assert_no_console_errors_multiple_levels() -> None:
-    """Verify assert_no_console_errors handles multiple error_levels."""
+    "verify assert_no_console_errors handles multiple error_levels"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -879,14 +895,16 @@ def test_assert_no_console_errors_multiple_levels() -> None:
 
 
 def test_compile_ignore_patterns_with_dict_entries() -> None:
-    """Verify dict entries compile into callable predicates with correct behavior."""
+    "verify dict entries compile into callable predicates with correct behavior"
+
     mock_config = Mock()
     mock_config.option.playwright_console_ignore = None
     mock_config.getini.return_value = [
         "plain.*regex",
         {"file": "analytics\\.js"},
         {"file": "tracking\\.js", "message": "deprecated.*"},
-        {"file": "analytics\\.js"},  # duplicate — should be deduplicated
+        # duplicate of the analytics.js pattern above
+        {"file": "analytics\\.js"},
     ]
 
     predicates = _compile_ignore_patterns(mock_config)
@@ -938,7 +956,8 @@ def test_compile_ignore_patterns_with_dict_entries() -> None:
 
 
 def test_should_ignore_console_log_structured_file_only() -> None:
-    """Verify file-only dict entry ignores all messages from matching URL."""
+    "verify file-only dict entry ignores all messages from matching URL"
+
     log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "any message",
@@ -953,7 +972,8 @@ def test_should_ignore_console_log_structured_file_only() -> None:
 
 
 def test_should_ignore_console_log_structured_file_and_message_match() -> None:
-    """Verify file+message dict entry ignores when both match."""
+    "verify file+message dict entry ignores when both match"
+
     log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "deprecated API called",
@@ -968,7 +988,8 @@ def test_should_ignore_console_log_structured_file_and_message_match() -> None:
 
 
 def test_should_ignore_console_log_structured_file_and_message_no_match() -> None:
-    """Verify file+message dict entry does not ignore when message doesn't match."""
+    "verify file+message dict entry does not ignore when message doesn't match"
+
     log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "some other message",
@@ -983,7 +1004,8 @@ def test_should_ignore_console_log_structured_file_and_message_no_match() -> Non
 
 
 def test_should_ignore_console_log_structured_file_no_match() -> None:
-    """Verify dict entry does not ignore when URL doesn't match."""
+    "verify dict entry does not ignore when URL doesn't match"
+
     log_entry: StructuredConsoleLog = {
         "type": "log",
         "text": "deprecated API called",
@@ -998,7 +1020,8 @@ def test_should_ignore_console_log_structured_file_no_match() -> None:
 
 
 def test_assert_no_console_errors_with_dict_ignore_file_only() -> None:
-    """Verify assert_no_console_errors accepts dict ignore with file pattern."""
+    "verify assert_no_console_errors accepts dict ignore with file pattern"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -1023,7 +1046,7 @@ def test_assert_no_console_errors_with_dict_ignore_file_only() -> None:
     }
     mock_request.config = mock_config
 
-    # Ignoring third-party.js errors by file: only real error remains
+    # ignoring third-party.js errors by file leaves only the real error
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(mock_request, ignore=[{"file": r"third-party\.js"}])
 
@@ -1032,7 +1055,8 @@ def test_assert_no_console_errors_with_dict_ignore_file_only() -> None:
 
 
 def test_assert_no_console_errors_with_dict_ignore_file_and_message() -> None:
-    """Verify assert_no_console_errors with file+message dict ignore."""
+    "verify assert_no_console_errors with file+message dict ignore"
+
     mock_request = Mock()
     mock_request.node.nodeid = "test_nodeid"
 
@@ -1057,7 +1081,7 @@ def test_assert_no_console_errors_with_dict_ignore_file_and_message() -> None:
     }
     mock_request.config = mock_config
 
-    # Only ignore "deprecated" messages from analytics.js; network failure should remain
+    # only ignore deprecated messages from analytics.js so the network failure remains
     with pytest.raises(AssertionError) as excinfo:
         assert_no_console_errors(
             mock_request,

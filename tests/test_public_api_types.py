@@ -1,4 +1,4 @@
-"""Pin public return types so they cannot regress to Unknown."""
+"pin public return types so they cannot regress to Unknown"
 
 from typing import assert_type
 
