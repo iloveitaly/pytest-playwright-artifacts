@@ -222,7 +222,14 @@ def _compile_entry(entry: str | re.Pattern[str] | dict[str, str]) -> IgnorePredi
 
 
 def _ignore_pattern_key(entry: dict[object, object]) -> tuple[str, str | None]:
-    "file wins over domain"
+    """
+    hashable identity of one structured playwright_console_ignore entry
+
+    `_compile_ignore_patterns` stores this in a set so a repeated ini row is
+    compiled once. `file` and `domain` both name the source URL, so the key
+    keeps the first non-empty of `file`, then `domain`, alongside `message`.
+    A url-only rule and a url-plus-message rule stay distinct.
+    """
 
     # funcy-pipe stubs type the pipe result as Unknown
     file_or_domain = ["file", "domain"] | fp.map(entry.get) | fp.compact | fp.first
