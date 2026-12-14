@@ -1,4 +1,4 @@
-"""Typing smoke tests verified statically by ty and executed by pytest."""
+"typing smoke tests verified statically by ty and executed by pytest"
 
 import re
 from pathlib import Path
